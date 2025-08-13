@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>AI-Driven Epidemic Simulator — Neon</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root{
+    --bg:#0a1022;
+    --panel:#101a35;
+    --panel-2:#0c142b;
+    --ink:#eaf7ff;
+    --muted:#b7c6d9;
+    --edge:#00e1ff;
+    --edge-soft:rgba(0,225,255,.35);
+
+    --sus:#3b82f6;
+    --exp:#ffb020;
+    --inf:#ff3b30;
+    --rec:#21f7a3;
+    --ded:#9aa3b2;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 50% -120px, #18285e 0%, var(--bg) 55%, #060b18 100%);
+    color:var(--ink);
+    font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+  }
+  /* ------ Top bar like screenshot ------ */
+  .topbar{padding:12px 18px 6px 18px}
+  .title{font-weight:700;font-size:22px;letter-spacing:.2px}
+  .subtitle{font-size:12px;color:var(--muted)}
+
+  /* ------ Page grid (left main + right sidebar) ------ */
+  .grid{
+    display:grid;
+    grid-template-columns: 1fr 320px;
+    gap:16px;
+    padding:10px 18px 24px;
+  }
+
+  /* ------ Neon card ------ */
+  .card{
+    background:linear-gradient(180deg, rgba(16,26,53,.92), rgba(12,20,43,.92));
+    border:1px solid var(--edge-soft);
+    border-radius:12px;
+    box-shadow:0 0 20px rgba(0,225,255,.15), inset 0 0 14px rgba(0,225,255,.06);
+  }
+
+  /* ------ Controls row (matches screenshot positions) ------ */
+  .controls{padding:14px}
+  .controls h4{margin:0 0 10px 0}
+  .controls-grid{
+    display:grid;
+    grid-template-columns: 280px repeat(4, 1fr) 280px;
+    align-items:end;
+    gap:16px;
+  }
+  .field label{display:block;font-size:12px;margin:0 0 6px 0;color:var(--muted)}
+  .field small{display:block;font-size:11px;color:var(--muted);opacity:.85;margin-top:2px}
+  select, input[type=number], input[type=range]{
+    width:100%;
+    background:#0d1533;
+    color:var(--ink);
+    border:1px solid var(--edge-soft);
+    border-radius:10px;
+    padding:8px 10px;
+    outline:none;
+    box-shadow:0 0 12px rgba(0,225,255,.17);
+  }
+  input[type=number]{height:36px}
+  /* neon sliders */
+  input[type="range"]{
+    appearance:none;height:10px;border-radius:20px;
+    background:linear-gradient(90deg, rgba(0,225,255,.45), rgba(0,225,255,.15));
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    appearance:none;width:18px;height:18px;border-radius:50%;
+    background:#00e1ff;border:0;box-shadow:0 0 12px #00e1ff;
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:18px;height:18px;border-radius:50%;
+    background:#00e1ff;border:0;box-shadow:0 0 12px #00e1ff;
+  }
+
+  .btns{display:flex;gap:10px;justify-content:flex-end}
+  .btn{
+    background:#0d1533;border:1px solid var(--edge-soft);
+    border-radius:10px;color:var(--ink);
+    padding:8px 14px;font-weight:600;letter-spacing:.3px;
+    box-shadow:0 0 12px rgba(0,225,255,.17);
+    cursor:pointer
+  }
+  .btn:hover{box-shadow:0 0 22px rgba(0,225,255,.35)}
+  .btn.primary{background:#166ef2;border-color:#2a8bff}
+
+  /* ------ Main content split like screenshot ------ */
+  .main-split{display:grid;grid-template-columns: 1fr 360px; gap:16px; padding:14px}
+  .canvas-wrap{position:relative}
+  canvas{display:block;width:100%;height:auto;background:#050915;border-radius:10px}
+  .neon-frame{position:relative}
+  .neon-frame:before{
+    content:""; position:absolute; inset:-2px; border-radius:12px;
+    border:2px solid #04dfff; filter:drop-shadow(0 0 14px rgba(0,225,255,.6));
+    pointer-events:none;
+  }
+  .legend{display:flex;gap:14px;flex-wrap:wrap;padding:8px 4px 0;color:#dbe8ff;font-size:13px}
+  .legend .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;box-shadow:0 0 10px currentColor}
+
+  /* stats panel */
+  .stats-panel{padding:12px 14px}
+  .stats-panel h5{margin:0 0 8px 0;font-size:16px}
+  .stat{margin:5px 0}
+  .params{margin-top:10px;border-top:1px solid rgba(255,255,255,.06);padding-top:10px}
+  .param-row{display:grid;grid-template-columns: 1fr; gap:10px}
+  .scenario{margin-top:14px;border-top:1px solid rgba(255,255,255,.06);padding-top:10px}
+  .mini{font-size:12px;color:var(--muted)}
+
+  /* right sidebar sections */
+  .side{display:flex;flex-direction:column;gap:16px}
+  .side .section{padding:14px}
+  .quick .qrow{margin:8px 0}
+
+  /* graph area */
+  .graph-wrap{margin-top:10px}
+  .axis{color:#8fb7ff;font-size:11px}
+
+  @media(max-width:1200px){
+    .controls-grid{grid-template-columns: 1fr 1fr 1fr 1fr}
+    .main-split{grid-template-columns:1fr}
+    .grid{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title">AI-Driven Epidemic Simulator</div>
+    <div class="subtitle">Educational SEIRD prototype — presets illustrative only</div>
+  </div>
+
+  <div class="grid">
+    <!-- LEFT SIDE (controls + canvas + stats) -->
+    <div class="card">
+      <!-- Controls (exact positions like screenshot) -->
+      <div class="controls">
+        <div class="controls-grid">
+          <div class="field" title="Pick a virus — presets load but can be edited">
+            <label>Virus preset</label>
+            <select id="virusPreset">
+              <option value="">-- Choose virus --</option>
+              <option value="covid">COVID-19 (SARS-CoV-2)</option>
+              <option value="flu">Influenza (Seasonal Flu)</option>
+              <option value="measles">Measles</option>
+              <option value="ebola">Ebola</option>
+              <option value="sars">SARS</option>
+              <option value="mers">MERS</option>
+              <option value="h1n1">H1N1 (Swine Flu)</option>
+              <option value="zika">Zika</option>
+              <option value="smallpox">Smallpox</option>
+              <option value="plague">Bubonic Plague</option>
+            </select>
+            <small>Pick a virus — presets load but are editable.</small>
+          </div>
+
+          <div class="field">
+            <label>Population</label>
+            <input id="popSlider" type="range" min="50" max="500" value="200">
+            <small id="popLabel">(200)</small>
+          </div>
+
+          <div class="field">
+            <label>Infection radius (px)</label>
+            <input id="radSlider" type="range" min="5" max="50" value="12">
+            <small id="radLabel">(12 px)</small>
+          </div>
+
+          <div class="field">
+            <label>Agent movement speed</label>
+            <input id="moveSlider" type="range" min="0.2" max="2.0" step="0.1" value="0.9">
+            <small id="moveLabel">(0.9)</small>
+          </div>
+
+          <div class="field">
+            <label>Simulation speed ×</label>
+            <!-- default slower than 1x -->
+            <input id="simSlider" type="range" min="0.3" max="3" step="0.1" value="0.8">
+            <small id="simLabel">(0.8×)</small>
+          </div>
+
+          <div class="field">
+            <label>Initial infected</label>
+            <input id="initInfected" type="number" min="1" max="50" value="3">
+          </div>
+        </div>
+
+        <div class="btns" style="margin-top:10px">
+          <button class="btn primary" id="startBtn">Start</button>
+          <button class="btn" id="pauseBtn">Pause</button>
+          <button class="btn" id="resetBtn">Reset</button>
+        </div>
+      </div>
+
+      <!-- Main split: canvas left, stats right -->
+      <div class="main-split">
+        <div>
+          <div class="canvas-wrap neon-frame">
+            <canvas id="simCanvas" width="920" height="520"></canvas>
+          </div>
+
+          <div class="legend">
+            <span><i class="dot" style="background:var(--sus)"></i>Susceptible</span>
+            <span><i class="dot" style="background:var(--exp)"></i>Exposed</span>
+            <span><i class="dot" style="background:var(--inf)"></i>Infectious</span>
+            <span><i class="dot" style="background:var(--rec)"></i>Recovered</span>
+            <span><i class="dot" style="background:var(--ded)"></i>Dead</span>
+          </div>
+
+          <!-- Neon chart directly below canvas -->
+          <div class="graph-wrap neon-frame" style="margin-top:10px">
+            <canvas id="chart" width="920" height="240"></canvas>
+          </div>
+          <div class="axis" style="text-align:center;margin-top:6px">
+            Hide/Show Chart: <button class="btn" id="toggleChart">Hide/Show Chart</button>
+            &nbsp; • &nbsp; Export CSV: <button class="btn" id="exportCsv">Export CSV</button>
+          </div>
+        </div>
+
+        <!-- Stats/parameters column (right of canvas) -->
+        <div class="card stats-panel">
+          <h5>Time (days): <span id="dayLabel">0</span></h5>
+          <div class="stat">Susceptible: <strong id="sCount">0</strong></div>
+          <div class="stat">Exposed: <strong id="eCount">0</strong></div>
+          <div class="stat">Infectious: <strong id="iCount">0</strong></div>
+          <div class="stat">Recovered: <strong id="rCount">0</strong></div>
+          <div class="stat">Dead: <strong id="dCount">0</strong></div>
+
+          <div class="params">
+            <h5>Virus parameters (editable)</h5>
+            <div class="param-row">
+              <div class="field">
+                <label>Transmission prob. per close contact</label>
+                <input id="pTrans" type="range" min="0" max="1" step="0.01" value="0.25">
+                <small id="pTransLabel">(0.25)</small>
+              </div>
+              <div class="field">
+                <label>Incubation (days)</label>
+                <input id="incub" type="range" min="0" max="21" step="1" value="5">
+                <small id="incubLabel">5</small>
+              </div>
+              <div class="field">
+                <label>Infectious period (days)</label>
+                <input id="infectDays" type="range" min="1" max="30" step="1" value="7">
+                <small id="infectDaysLabel">7</small>
+              </div>
+              <div class="field">
+                <label>Mortality probability</label>
+                <input id="pDead" type="range" min="0" max="1" step="0.01" value="0.02">
+                <small id="pDeadLabel">(0.02)</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="scenario">
+            <h5>Scenario & export</h5>
+            <div class="btns">
+              <button class="btn" id="saveA">Save A</button>
+              <button class="btn" id="saveB">Save B</button>
+              <button class="btn" id="clearAB">Clear</button>
+            </div>
+            <div class="btns" style="margin-top:8px">
+              <button class="btn" id="showHide">Hide/Show Chart</button>
+            </div>
+            <div class="mini" id="savedLabels" style="margin-top:8px">Saved A: — &nbsp;&nbsp; Saved B: —</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT SIDEBAR -->
+    <div class="side">
+      <div class="card section">
+        <h4 style="margin:0 0 6px">Virus information</h4>
+        <div class="mini">Symptoms</div>
+        <div id="infoSymptoms" style="min-height:22px">—</div>
+        <div class="mini" style="margin-top:6px">Typical duration (days)</div>
+        <div id="infoDuration" style="min-height:22px">—</div>
+        <div class="mini" style="margin-top:6px">Precautions</div>
+        <div id="infoPrecautions" style="min-height:22px">—</div>
+        <div class="mini" style="margin-top:10px">Sliders remain editable after preset loads.</div>
+      </div>
+
+      <div class="card section quick">
+        <h4 style="margin:0 0 6px">Quick sliders</h4>
+        <div class="qrow">
+          <div class="mini">Population (fast)</div>
+          <input id="qPop" type="range" min="50" max="500" value="200">
+        </div>
+        <div class="qrow">
+          <div class="mini">Speed multiplier (dots)</div>
+          <input id="qMove" type="range" min="0.5" max="2.0" step="0.1" value="0.9">
+        </div>
+        <div class="qrow">
+          <div class="mini">Infection radius quick</div>
+          <input id="qRad" type="range" min="5" max="50" value="12">
+        </div>
+      </div>
+
+      <div class="card section">
+        <h4 style="margin:0 0 6px">Presentation tips</h4>
+        <ul class="mini" style="margin:6px 0 0 18px">
+          <li>Save A vs B to compare baseline and mitigation</li>
+          <li>Export CSV for slides and evidence</li>
+          <li>Explain model limitations & privacy concerns</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ----------------- Presets (10) ----------------- */
+const PRESETS = {
+  covid:    {name:"COVID-19 (SARS-CoV-2)", tp:.25, inc:5,  inf:7,  mp:.02,
+             s:"Fever, cough, loss of taste/smell, fatigue", d:"14 (typical)", p:"Masks, distancing, vaccination, testing"},
+  flu:      {name:"Influenza (Seasonal Flu)", tp:.15, inc:2,  inf:5,  mp:.001,
+             s:"Fever, cough, sore throat", d:"7", p:"Vaccination, hygiene"},
+  measles:  {name:"Measles", tp:.80, inc:10, inf:8,  mp:.002,
+             s:"Rash, fever, cough", d:"14–21", p:"MMR vaccine, isolation"},
+  ebola:    {name:"Ebola", tp:.35, inc:7,  inf:14, mp:.5,
+             s:"Fever, bleeding, weakness", d:"21", p:"Strict isolation, PPE"},
+  sars:     {name:"SARS", tp:.20, inc:4,  inf:14, mp:.1,
+             s:"Fever, cough, breathing issues", d:"14–21", p:"Masks, quarantine"},
+  mers:     {name:"MERS", tp:.15, inc:5,  inf:12, mp:.35,
+             s:"Fever, cough, shortness of breath", d:"14", p:"PPE, isolation"},
+  h1n1:     {name:"H1N1 (Swine Flu)", tp:.18, inc:2,  inf:6,  mp:.001,
+             s:"Fever, sore throat", d:"7–10", p:"Vaccination, hygiene"},
+  zika:     {name:"Zika", tp:.08, inc:6,  inf:6,  mp:.0001,
+             s:"Fever, rash, joint pain", d:"7", p:"Mosquito control"},
+  smallpox: {name:"Smallpox", tp:.30, inc:12, inf:14, mp:.3,
+             s:"High fever, pustular rash", d:"21", p:"Vaccination, isolation"},
+  plague:   {name:"Bubonic Plague", tp:.28, inc:6,  inf:10, mp:.6,
+             s:"Fever, swollen nodes", d:"10–14", p:"Antibiotics, isolation"}
+};
+
+/* ----------------- DOM ----------------- */
+const C = id => document.getElementById(id);
+const virusPreset = C('virusPreset');
+
+const popSlider = C('popSlider'), popLabel = C('popLabel');
+const radSlider = C('radSlider'), radLabel = C('radLabel');
+const moveSlider = C('moveSlider'), moveLabel = C('moveLabel');
+const simSlider  = C('simSlider'),  simLabel  = C('simLabel');
+const initInfected = C('initInfected');
+
+const pTrans = C('pTrans'), pTransLabel = C('pTransLabel');
+const incub  = C('incub'),  incubLabel  = C('incubLabel');
+const infectDays = C('infectDays'), infectDaysLabel = C('infectDaysLabel');
+const pDead = C('pDead'), pDeadLabel = C('pDeadLabel');
+
+const infoSymptoms = C('infoSymptoms');
+const infoDuration = C('infoDuration');
+const infoPrecautions = C('infoPrecautions');
+
+const qPop=C('qPop'), qMove=C('qMove'), qRad=C('qRad');
+
+const dayLabel=C('dayLabel'), sCount=C('sCount'), eCount=C('eCount'),
+      iCount=C('iCount'), rCount=C('rCount'), dCount=C('dCount');
+
+const simCanvas = C('simCanvas'), ctx = simCanvas.getContext('2d');
+const chart = C('chart'), g = chart.getContext('2d');
+
+const startBtn=C('startBtn'), pauseBtn=C('pauseBtn'), resetBtn=C('resetBtn');
+const toggleChartBtn=C('toggleChart'), exportCsvBtn=C('exportCsv');
+const showHideBtn=C('showHide');
+
+/* ----------------- Model ----------------- */
+const DOT_R = 3.2;
+let agents=[], day=0, running=false, paused=false;
+let history=[]; // {S,E,I,R,D}
+
+let params={
+  N: +popSlider.value,
+  initI: +initInfected.value,
+  radius: +radSlider.value,
+  move: +moveSlider.value,
+  simMul: +simSlider.value,
+  tp: +pTrans.value,
+  inc: +incub.value,
+  inf: +infectDays.value,
+  mp: +pDead.value
+};
+
+function setLabels(){
+  popLabel.textContent = `(${params.N})`;
+  radLabel.textContent = `(${params.radius} px)`;
+  moveLabel.textContent = `(${params.move})`;
+  simLabel.textContent  = `(${params.simMul}×)`;
+  pTransLabel.textContent = `(${params.tp.toFixed(2)})`;
+  incubLabel.textContent = `${params.inc}`;
+  infectDaysLabel.textContent = `${params.inf}`;
+  pDeadLabel.textContent = `(${params.mp.toFixed(2)})`;
+}
+
+function readUI(){
+  params.N     = +popSlider.value;
+  params.radius= +radSlider.value;
+  params.move  = +moveSlider.value;
+  params.simMul= +simSlider.value;
+  params.initI = +initInfected.value;
+
+  params.tp = +pTrans.value;
+  params.inc= +incub.value;
+  params.inf= +infectDays.value;
+  params.mp = +pDead.value;
+  setLabels();
+}
+
+class Agent{
+  constructor(){
+    this.x=Math.random()*simCanvas.width;
+    this.y=Math.random()*simCanvas.height;
+    this.vx=(Math.random()-0.5)*params.move*2;
+    this.vy=(Math.random()-0.5)*params.move*2;
+    this.state='S';
+    this.t=0;
+  }
+  step(){
+    if(this.state!=='D'){
+      this.x+=this.vx*params.simMul;
+      this.y+=this.vy*params.simMul;
+      if(this.x<0||this.x>simCanvas.width) this.vx*=-1;
+      if(this.y<0||this.y>simCanvas.height) this.vy*=-1;
+    }
+    if(this.state==='E'){
+      this.t--;
+      if(this.t<=0){ this.state='I'; this.t=params.inf*60; }
+    }else if(this.state==='I'){
+      this.t--;
+      if(this.t<=0){
+        if(Math.random()<params.mp) this.state='D';
+        else this.state='R';
+      }
+    }
+  }
+  draw(){
+    ctx.beginPath();
+    const color = this.state==='S'? getComputedStyle(document.documentElement).getPropertyValue('--sus').trim():
+                  this.state==='E'? getComputedStyle(document.documentElement).getPropertyValue('--exp').trim():
+                  this.state==='I'? getComputedStyle(document.documentElement).getPropertyValue('--inf').trim():
+                  this.state==='R'? getComputedStyle(document.documentElement).getPropertyValue('--rec').trim():
+                                   getComputedStyle(document.documentElement).getPropertyValue('--ded').trim();
+    ctx.fillStyle=color; ctx.shadowBlur=10; ctx.shadowColor=color;
+    ctx.arc(this.x,this.y,DOT_R,0,Math.PI*2); ctx.fill(); ctx.shadowBlur=0;
+  }
+}
+function infect(a,b){
+  const dx=a.x-b.x, dy=a.y-b.y;
+  if(dx*dx+dy*dy <= params.radius*params.radius){
+    if(a.state==='S'&&b.state==='I' && Math.random()<params.tp){ a.state='E'; a.t=params.inc*60; }
+    if(b.state==='S'&&a.state==='I' && Math.random()<params.tp){ b.state='E'; b.t=params.inc*60; }
+  }
+}
+
+function setup(){
+  readUI();
+  agents=[];
+  for(let i=0;i<params.N;i++) agents.push(new Agent());
+  for(let i=0;i<Math.min(params.initI, agents.length);i++){
+    agents[i].state='I'; agents[i].t=params.inf*60;
+  }
+  history.length=0; day=0; updateCounts();
+  drawScene(); drawChart(); // clear
+}
+
+function step(){
+  for(const a of agents) a.step();
+  for(let i=0;i<agents.length;i++)
+    for(let j=i+1;j<agents.length;j++) infect(agents[i],agents[j]);
+
+  drawScene();
+  updateCounts();
+  pushHistory();
+  day += 1/60 * params.simMul;
+  dayLabel.textContent = day.toFixed(1);
+}
+
+function drawScene(){
+  ctx.clearRect(0,0,simCanvas.width,simCanvas.height);
+  // faint grid
+  ctx.save(); ctx.strokeStyle='rgba(0,225,255,.06)'; ctx.lineWidth=1;
+  for(let x=0;x<simCanvas.width;x+=40){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,simCanvas.height); ctx.stroke(); }
+  for(let y=0;y<simCanvas.height;y+=40){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(simCanvas.width,y); ctx.stroke(); }
+  ctx.restore();
+  for(const a of agents) a.draw();
+}
+
+function countStates(){
+  const c={S:0,E:0,I:0,R:0,D:0};
+  for(const a of agents) c[a.state]++;
+  return c;
+}
+function updateCounts(){
+  const c=countStates();
+  sCount.textContent=c.S; eCount.textContent=c.E; iCount.textContent=c.I;
+  rCount.textContent=c.R; dCount.textContent=c.D;
+  return c;
+}
+
+/* --------- Chart (neon, smooth, infinite scroll/compress) ---------- */
+function pushHistory(){
+  const c = updateCounts();
+  history.push(c);
+  drawChart();
+}
+function drawChart(){
+  const w=chart.width, h=chart.height, left=38, bottom=h-26, right=w-10, top=10;
+  g.clearRect(0,0,w,h);
+
+  // axes
+  g.save(); g.strokeStyle='rgba(140,200,255,.25)'; g.lineWidth=1;
+  g.beginPath(); g.moveTo(left,top); g.lineTo(left,bottom); g.lineTo(right,bottom); g.stroke(); g.restore();
+
+  if(history.length===0) return;
+  const maxY = Math.max(params.N, ...history.map(x=>x.S+x.E+x.I+x.R+x.D));
+  // compress if longer than drawable width
+  const span = Math.max(1, Math.floor(history.length/(right-left)));
+  const data = [];
+  for(let i=0;i<history.length;i+=span) data.push(history[i]);
+
+  const drawSeries=(key,color)=>{
+    g.save(); g.strokeStyle=color; g.lineWidth=2; g.shadowBlur=12; g.shadowColor=color;
+    g.beginPath();
+    data.forEach((pt,idx)=>{
+      const x = left + (idx/(data.length-1||1))*(right-left);
+      const y = bottom - (pt[key]/maxY)*(bottom-top);
+      if(idx===0) g.moveTo(x,y); else g.lineTo(x,y);
+    });
+    g.stroke(); g.restore();
+    // end label
+    const last=data[data.length-1];
+    g.save(); g.fillStyle='#eaf7ff'; g.font='12px Segoe UI, Arial'; g.textAlign='right';
+    const ly = bottom - (last[key]/maxY)*(bottom-top);
+    g.fillText(`${key}:${last[key]}`, right-2, Math.max(top+12, Math.min(bottom-4, ly-8)));
+    g.restore();
+  };
+  drawSeries('S', getVar('--sus')); drawSeries('E', getVar('--exp'));
+  drawSeries('I', getVar('--inf')); drawSeries('R', getVar('--rec')); drawSeries('D', getVar('--ded'));
+}
+function getVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+/* ----------------- Loop ----------------- */
+let raf=null;
+function loop(){
+  if(!running){ cancelAnimationFrame(raf); return; }
+  if(!paused) step();
+  raf = requestAnimationFrame(loop);
+}
+
+/* ----------------- Events ----------------- */
+[
+  popSlider,radSlider,moveSlider,simSlider,initInfected,
+  pTrans,incub,infectDays,pDead
+].forEach(el=> el.addEventListener('input', ()=>readUI()));
+
+qPop.addEventListener('input', ()=>{ popSlider.value=qPop.value; readUI(); });
+qMove.addEventListener('input', ()=>{ moveSlider.value=qMove.value; readUI(); });
+qRad.addEventListener('input',  ()=>{ radSlider.value =qRad.value; readUI(); });
+
+virusPreset.addEventListener('change', ()=>{
+  const p = PRESETS[virusPreset.value]; if(!p) return;
+  pTrans.value=p.tp; incub.value=p.inc; infectDays.value=p.inf; pDead.value=p.mp;
+  infoSymptoms.textContent=p.s; infoDuration.textContent=p.d; infoPrecautions.textContent=p.p;
+  readUI();
+});
+
+startBtn.addEventListener('click', ()=>{ setup(); running=true; paused=false; pauseBtn.textContent='Pause'; loop(); });
+pauseBtn.addEventListener('click', ()=>{ if(!running) return; paused=!paused; pauseBtn.textContent = paused?'Resume':'Pause'; });
+resetBtn.addEventListener('click', ()=>{ setup(); running=false; paused=false; pauseBtn.textContent='Pause'; });
+
+showHideBtn.addEventListener('click', ()=> toggleChart());
+toggleChartBtn.addEventListener('click', ()=> toggleChart());
+
+function toggleChart(){
+  chart.style.display = chart.style.display==='none' ? 'block' : 'none';
+}
+
+exportCsvBtn.addEventListener('click', ()=> {
+  if(history.length===0){ alert('No data yet. Press Start.'); return; }
+  let csv = 'day,Susceptible,Exposed,Infectious,Recovered,Dead\n';
+  for(let i=0;i<history.length;i++){
+    const d = (i/60).toFixed(2); const h=history[i];
+    csv += `${d},${h.S},${h.E},${h.I},${h.R},${h.D}\n`;
+  }
+  const blob = new Blob([csv],{type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='simulation.csv'; a.click();
+  URL.revokeObjectURL(url);
+});
+
+/* ----------------- Init ----------------- */
+readUI();
+setup(); // ready to start
+</script>
+</body>
+</html>
